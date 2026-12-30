@@ -13,6 +13,8 @@ export type GadgetRenderProps = {
   config: Record<string, unknown>;
   fields: FieldDef[];
   onDrillThrough?: (d: DrillThrough) => void;
+  // For in-gadget interactions that must survive the remount on resize.
+  onConfigChange?: (next: Record<string, unknown>) => void;
 };
 
 export type GadgetConfigProps = {
@@ -36,6 +38,11 @@ export type GadgetEntry = {
     config: Record<string, unknown>;
     fields: FieldDef[];
   }) => string | null;
+  exportXlsx?: (args: {
+    rows: JiraIssue[];
+    config: Record<string, unknown>;
+    fields: FieldDef[];
+  }) => Promise<Blob | null>;
 };
 
 export type AggConfig = {

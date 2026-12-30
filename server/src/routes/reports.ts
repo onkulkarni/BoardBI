@@ -28,7 +28,7 @@ export const PageSlicer = z.object({
 
 export const GadgetInput = z.object({
   id: z.string(),
-  type: z.enum(["table", "bar", "pie", "line", "kpi"]),
+  type: z.enum(["table", "bar", "pie", "line", "kpi", "pivot"]),
   config: z.record(z.unknown()).default({}),
 });
 

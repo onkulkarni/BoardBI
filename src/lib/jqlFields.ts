@@ -111,3 +111,12 @@ export function isNumericField(f: FieldDef): boolean {
   const t = f.schema?.type;
   return t === "number";
 }
+
+// Like groupKey, but multi-value fields (labels, components, versions) yield one
+// key per value instead of a single joined string.
+export function groupKeys(issue: JiraIssue, fieldId: string): string[] {
+  const v = get(issue, fieldId);
+  if (!Array.isArray(v)) return [toGroupKey(v)];
+  if (v.length === 0) return [NONE_KEY];
+  return [...new Set(v.map(toGroupKey))];
+}

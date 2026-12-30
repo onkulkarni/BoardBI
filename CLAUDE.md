@@ -10,15 +10,19 @@ Local-first SQLite via Prisma; designed to swap to Postgres without code changes
 npm run dev            # web (Vite) on :5173, API (Express) on :3001
 npm run db:migrate     # re-apply Prisma migrations
 npm run db:studio      # Prisma Studio GUI on :5555
-npx vite build         # type-check + bundle the frontend
+npx vite build         # bundle the frontend (does NOT type-check)
+npx tsc -b             # type-check the frontend (`npm run build` = this + vite build)
+npm test               # Vitest unit tests (currently the pivot engine)
 npm --prefix server run build   # type-check the server
 ```
 
 `server/.env` must define `APP_ENCRYPTION_KEY` (32 random bytes, base64). Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. JIRA tokens are AES-256-GCM encrypted at rest with this key — rotating it makes existing tokens unreadable.
 
+As of 2026-12-30 `tsc -b` (and so `npm run build`) fails on older errors in `BarChart.tsx`, `LineChart.tsx`, `PieChart.tsx`, `DrillThroughModal.tsx` and `ReportToolbar.tsx`. Compare against that list before assuming a change broke the build.
+
 ## Stack
 
-- **Frontend**: React 18 + Vite + TypeScript at the repo root (`src/`). State: TanStack Query (server), Zustand (UI). Charts: Recharts. Tables: TanStack Table. Layout: react-grid-layout. Date utils: date-fns.
+- **Frontend**: React 18 + Vite + TypeScript at the repo root (`src/`). State: TanStack Query (server), Zustand (UI). Charts: Recharts. Tables: TanStack Table. Layout: react-grid-layout. Date utils: date-fns. Pivot: @dnd-kit (field list), exceljs (lazy-loaded `.xlsx` export). Tests: Vitest.
 - **Backend**: Express + TypeScript in `server/`. Prisma + SQLite. Zod for input validation. `tsx` for dev hot-reload.
 - **Vite dev proxy**: `/api/*` → `http://localhost:3001` (configured in `vite.config.ts`).
 
@@ -40,13 +44,24 @@ The legacy `/rest/api/3/search` was retired in 2025. The client uses the token-p
 
 ### Gadget extensibility
 Adding a new gadget type is a one-place change:
-1. Implement a file in `src/features/gadgets/` exporting a `GadgetEntry` (type, label, defaultConfig, defaultLayout, Render, Config, optional exportRows).
+1. Implement a file in `src/features/gadgets/` exporting a `GadgetEntry` (type, label, defaultConfig, defaultLayout, Render, Config, optional exportRows for CSV and exportXlsx for Excel).
 2. Register it in `src/features/gadgets/registry.ts` (and add the type literal to `GadgetType` in `src/features/reports/types.ts`).
+3. Add the type to the `GadgetInput` enum in `server/src/routes/reports.ts`, or saving the report fails. AI generation has its own list in `server/src/routes/ai.ts` (pivot is deliberately not in it).
 
-The `Render` component receives `{ rows, config, fields, onDrillThrough? }` and renders. The `Config` component receives `{ config, onChange, fields, rows }` and updates the gadget's config object. The slicer-overrides editor is rendered **automatically** in the drawer alongside Config — gadgets don't need to know about overrides.
+The `Render` component receives `{ rows, config, fields, onDrillThrough?, onConfigChange? }` and renders. `GadgetFrame` remounts `Render` on every resize, so state that must survive goes into config via `onConfigChange` (persisted on Save). The `Config` component receives `{ config, onChange, fields, rows }` and updates the gadget's config object. The slicer-overrides editor is rendered **automatically** in the drawer alongside Config — gadgets don't need to know about overrides.
 
 ### Date-bucketed group-by (Bar/Pie)
 When the chosen "Group by" field is a date type (`schema.type === "date" | "datetime"`), gadgets can specify `groupByBucket: "day" | "week" | "month" | "quarter" | "year"`. This routes through `groupAndAggregate(rows, field, spec, dateBucket)` which uses `bucketIssueDate()` instead of `groupKey()`. Bucketed groupings sort chronologically; categorical groupings sort by aggregated value desc.
+
+### Pivot gadget
+`lib/pivot.ts` builds the cross-tab and `lib/pivotLayout.ts` turns it into a grid that the screen, CSV and Excel export all render. Totals are always computed from the underlying issues, never by summing cells. Unlike the charts and slicers, the pivot counts a multi-value issue under each value (`groupKeys`), but only once in totals. Sort and expand/collapse state live in the gadget config because `Render` remounts on resize. Unit tests: `npm test`.
+
+- UI: `features/gadgets/PivotTable.tsx` (entry) plus `features/gadgets/pivot/` (`FieldList`, `FieldSettings`, `PivotGrid`, `exportXlsx`).
+- Drill-through: **double-click** a value cell opens the shared `DrillThroughModal`. See `HANDOFF-pivot-drill-through.md` for the planned follow-up.
+- Limits: the screen shows up to 1000 rows and 200 value columns (exports are complete); sort-by-value uses totals, not a chosen column; multiple values are always the innermost level; `.xlsx` is a static sheet with row outline levels only.
+- Out of scope so far: calculated fields/items, custom grouping, number binning, StdDev/Var/Product, conditional formatting, pivot charts.
+- Not yet verified (2026-12-30): real JIRA data, comparison with an Excel PivotTable, and in-browser column collapse, slicers/overrides on a pivot, and resizing.
+- An install without the pivot gadget rejects importing a report that contains one.
 
 ### Tabs
 `/reports/:id` mounts `ReportTabsHost`, which keeps every opened report's `ReportPage` mounted simultaneously and toggles `display: none` for inactive tabs. Tab list lives in `src/store/tabsStore.ts`; the URL drives `activeId`. Tabs are session-only (not persisted).
@@ -76,6 +91,7 @@ BoardBI/
 │       └── routes/
 │           ├── connections.ts   # CRUD + /:id/test + /:id/validate-jql
 │           ├── reports.ts       # CRUD + /:id/data + /:id/data/latest + /export + /import
+│           ├── ai.ts            # /generate-report, /build-prompt, /parse-spec
 │           └── fields.ts        # 24h FieldCache TTL
 └── src/
     ├── main.tsx
@@ -87,13 +103,15 @@ BoardBI/
     │   ├── connections/         # connection CRUD UI + useFields hook
     │   ├── reports/             # report list + create form + types + JqlBuilderDialog
     │   ├── report/              # SINGLE report editor (Toolbar, Canvas, SlicerBar, DrillThroughModal, TabBar, ReportTabsHost, ReportPage)
-    │   ├── gadgets/             # one file per gadget type + registry.ts + config helpers
+    │   ├── gadgets/             # one file per gadget type + registry.ts + config helpers + pivot/
     │   └── slicers/             # one file per slicer type
     ├── lib/
     │   ├── api.ts               # ky pre-configured for /api
     │   ├── jqlFields.ts         # field id → group key / numeric / date / display value
     │   ├── jqlBuilder.ts        # JQL builder types, operator table, buildJql, jqlEscape, jqlFieldRef
     │   ├── aggregate.ts         # groupAndAggregate, AggFn
+    │   ├── pivot.ts             # pivot cross-tab engine (+ pivot.test.ts)
+    │   ├── pivotLayout.ts       # pivot result → grid for screen/CSV/Excel
     │   ├── dateBuckets.ts       # date range presets, Bucket, bucketIssueDate, rowsForDateBucket
     │   └── csv.ts               # RFC-4180-ish serializer
     └── store/
@@ -123,8 +141,8 @@ JIRA custom fields appear as `customfield_10010` etc. The `FieldCache` stores bo
 ### Token rotation breaks existing data
 `APP_ENCRYPTION_KEY` is the AES-GCM key for stored JIRA tokens. Rotating it makes every existing connection unreadable; users would need to re-add connections. There's no rotation flow — this is intentional simplicity for v1.
 
-### Deleting a JIRA connection cascades to delete its reports (pending fix)
-`Report.connectionId` currently has `onDelete: Cascade` (`server/prisma/schema.prisma`), so deleting a `JiraConnection` deletes every `Report` built on it, plus their `Gadget`/`DatasetSnapshot` rows — layout, gadgets, slicers, and fetched data all go with it. There's also no endpoint to edit an existing connection's `apiToken`, so rotating an expired token means delete-then-recreate the connection today, which makes the cascade especially painful. A fix (make `connectionId` nullable with `onDelete: SetNull` so reports survive as "disconnected" and can be reassigned to another connection) is designed in `HANDOFF-preserve-reports-on-connection-delete.md` at the repo root — not yet implemented as of 2026-07-05.
+### Deleting a JIRA connection keeps its reports
+`Report.connectionId` is nullable with `onDelete: SetNull`, so reports survive as "disconnected": they show the last snapshot, cannot refresh, and can be reassigned with `ReconnectDialog`. There is still no endpoint to edit a connection's `apiToken`, so rotating a token means delete, recreate, reconnect.
 
 ## What's intentionally not built (roadmap)
 
@@ -135,6 +153,10 @@ These items appear in the original plan but are deferred. The codebase is shaped
 - **Server-side aggregation**: only justified when the 5000-row cap is regularly hit. The aggregation primitives in `lib/aggregate.ts` are pure functions — easy to lift to the server.
 - **Drill-through to a separate filtered view-page** (current implementation is a modal — sufficient for now).
 - **Multi-user auth**: `server/src/middleware/auth.ts` is the seam. Adding sessions/JWT/OAuth later is a one-file middleware swap plus an `ownerId` column on `JiraConnection` and `Report`.
+
+## AI dashboard generation
+
+`server/src/routes/ai.ts` turns a natural-language request into a report spec (JQL, gadgets, slicers). `POST /generate-report` calls the provider set by `AI_PROVIDER` (`anthropic` default, or `gemini`) using `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` or `GEMINI_API_KEY`/`GEMINI_MODEL` from `server/.env`. `POST /build-prompt` and `POST /parse-spec` support copying the prompt into an external chat and pasting the reply back. It can produce table, bar, pie, line and KPI gadgets only.
 
 ## Export / import
 

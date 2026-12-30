@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
-import { ChevronRight, Download, Settings, Trash2, Zap } from "lucide-react";
+import { ChevronRight, Download, FileSpreadsheet, Settings, Trash2, Zap } from "lucide-react";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import type { FieldDef, JiraIssue } from "../../lib/jqlFields";
@@ -12,6 +12,7 @@ import { applySlicers, effectiveSlicers } from "./useFilteredDataset";
 import { SlicerOverridesEditor } from "./SlicerOverridesEditor";
 
 const ResponsiveGrid = WidthProvider(GridLayout);
+const NO_OVERRIDES: SlicerOverrides = {};
 
 type Props = {
   gadgets: GadgetDef[];
@@ -136,7 +137,7 @@ function GadgetFrame({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
-  const overrides = (gadget.config.slicerOverrides ?? {}) as SlicerOverrides;
+  const overrides = (gadget.config.slicerOverrides ?? NO_OVERRIDES) as SlicerOverrides;
   const filteredRows = useMemo(
     () => applySlicers(allRows, effectiveSlicers(pageSlicers, overrides)),
     [allRows, pageSlicers, overrides],
@@ -161,7 +162,7 @@ function GadgetFrame({
       </div>
     );
   }
-  const { Render, label, exportRows } = entry;
+  const { Render, label, exportRows, exportXlsx } = entry;
 
   const overrideCount = Object.values(overrides).filter(
     (o) => o.disabled || o.value !== undefined,
@@ -172,6 +173,15 @@ function GadgetFrame({
     const csv = exportRows({ rows: filteredRows, config: gadget.config, fields });
     if (!csv) return;
     downloadCsv(`${gadget.type}-${gadget.id.slice(0, 8)}.csv`, csv);
+  };
+
+  const onExportXlsx = async () => {
+    try {
+      const blob = await exportXlsx?.({ rows: filteredRows, config: gadget.config, fields });
+      if (blob) downloadBlob(`${gadget.type}-${gadget.id.slice(0, 8)}.xlsx`, blob);
+    } catch (err) {
+      alert(`Excel export failed: ${String(err)}`);
+    }
   };
 
   return (
@@ -220,6 +230,16 @@ function GadgetFrame({
               <Download size={14} />
             </button>
           )}
+          {exportXlsx && (
+            <button
+              style={{ padding: "2px 6px", display: "inline-flex", alignItems: "center" }}
+              onClick={onExportXlsx}
+              title="Export Excel"
+              aria-label="Export Excel"
+            >
+              <FileSpreadsheet size={14} />
+            </button>
+          )}
           <button
             style={{
               padding: "2px 6px",
@@ -254,6 +274,7 @@ function GadgetFrame({
           config={gadget.config}
           fields={fields}
           onDrillThrough={onDrillThrough}
+          onConfigChange={onConfigChange}
         />
       </div>
     </>
@@ -276,7 +297,7 @@ function GadgetConfigDrawer({
   onClose: () => void;
 }) {
   const entry = getGadgetEntry(gadget.type);
-  const overrides = (gadget.config.slicerOverrides ?? {}) as SlicerOverrides;
+  const overrides = (gadget.config.slicerOverrides ?? NO_OVERRIDES) as SlicerOverrides;
   const filteredRows = useMemo(
     () => applySlicers(allRows, effectiveSlicers(pageSlicers, overrides)),
     [allRows, pageSlicers, overrides],
@@ -318,7 +339,10 @@ function GadgetConfigDrawer({
 }
 
 function downloadCsv(filename: string, csv: string) {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  downloadBlob(filename, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+}
+
+function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

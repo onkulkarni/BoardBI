@@ -1,7 +1,7 @@
 import type { Slicer } from "../../store/slicerStore";
 import type { JiraIssue } from "../../lib/jqlFields";
 
-export type GadgetType = "table" | "bar" | "pie" | "line" | "kpi";
+export type GadgetType = "table" | "bar" | "pie" | "line" | "kpi" | "pivot";
 
 export type GadgetDef = {
   id: string;
