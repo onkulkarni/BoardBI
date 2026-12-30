@@ -6,6 +6,8 @@ import type { AggFn } from "../../lib/aggregate";
 export type DrillThrough = {
   title: string;
   rows: JiraIssue[];
+  // Field ids to list in addition to the default columns.
+  extraFields?: string[];
 };
 
 export type GadgetRenderProps = {

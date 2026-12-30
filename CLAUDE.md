@@ -57,10 +57,11 @@ When the chosen "Group by" field is a date type (`schema.type === "date" | "date
 `lib/pivot.ts` builds the cross-tab and `lib/pivotLayout.ts` turns it into a grid that the screen, CSV and Excel export all render. Totals are always computed from the underlying issues, never by summing cells. Unlike the charts and slicers, the pivot counts a multi-value issue under each value (`groupKeys`), but only once in totals. Sort and expand/collapse state live in the gadget config because `Render` remounts on resize. Unit tests: `npm test`.
 
 - UI: `features/gadgets/PivotTable.tsx` (entry) plus `features/gadgets/pivot/` (`FieldList`, `FieldSettings`, `PivotGrid`, `exportXlsx`).
-- Drill-through: **double-click** a value cell opens the shared `DrillThroughModal`. See `HANDOFF-pivot-drill-through.md` for the planned follow-up.
+- Drill-through: **click** a value cell (or Tab to it and press Enter) to open the shared `DrillThroughModal`, with the pivot's row, column and value fields as extra columns (`DrillThrough.extraFields`). For every gadget, issue keys in the modal link to `<baseUrl>/browse/<KEY>`; a disconnected report shows plain text.
 - Limits: the screen shows up to 1000 rows and 200 value columns (exports are complete); sort-by-value uses totals, not a chosen column; multiple values are always the innermost level; `.xlsx` is a static sheet with row outline levels only.
 - Out of scope so far: calculated fields/items, custom grouping, number binning, StdDev/Var/Product, conditional formatting, pivot charts.
-- Not yet verified (2026-12-30): real JIRA data, comparison with an Excel PivotTable, and in-browser column collapse, slicers/overrides on a pivot, and resizing.
+- Not yet verified (2026-12-30): real JIRA data, comparison with an Excel PivotTable, and slicers/overrides on a pivot in the browser.
+- Open drill-through follow-ups are listed in `HANDOFF-pivot-drill-through.md`.
 - An install without the pivot gadget rejects importing a report that contains one.
 
 ### Tabs
@@ -126,6 +127,9 @@ BoardBI/
 
 ### react-grid-layout requires stable string keys
 Each grid child's `key` must equal its layout `i`. We generate gadget IDs with `crypto.randomUUID()` at creation. Never use array indices.
+
+### react-resizable rotates the side handles
+Its default CSS applies `rotate(±45deg)` and a negative margin to the `s` and `e` handles. On the thin edge strips in `styles.css` that made invisible diagonal bars which swallowed clicks inside gadgets. Keep `transform: none; margin: 0` on both.
 
 ### Recharts inside react-grid-layout
 - Wrap Recharts in `ResponsiveContainer` and force a remount on size change via `key={`${w}x${h}`}` driven by a `ResizeObserver` in `GadgetFrame`. Without this, Recharts caches old dimensions after a resize.

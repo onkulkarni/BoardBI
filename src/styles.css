@@ -82,6 +82,23 @@ button:disabled {
   cursor: not-allowed;
 }
 
+button.pivot-value {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: right;
+}
+button.pivot-value:hover {
+  text-decoration: underline;
+}
+button.pivot-value:focus-visible {
+  box-shadow: inset var(--focus-ring);
+}
+
 .recharts-text {
   fill: var(--text-muted);
 }
@@ -334,6 +351,10 @@ select {
   width: auto;
   cursor: s-resize;
   background: transparent;
+  /* react-resizable rotates these, which turns the strip into a diagonal
+     bar that swallows clicks inside the gadget. */
+  transform: none;
+  margin: 0;
 }
 .react-grid-item > .react-resizable-handle.react-resizable-handle-s::before {
   content: "";
@@ -355,6 +376,10 @@ select {
   height: auto;
   cursor: e-resize;
   background: transparent;
+  /* react-resizable rotates these, which turns the strip into a diagonal
+     bar that swallows clicks inside the gadget. */
+  transform: none;
+  margin: 0;
 }
 .react-grid-item > .react-resizable-handle.react-resizable-handle-e::before {
   content: "";

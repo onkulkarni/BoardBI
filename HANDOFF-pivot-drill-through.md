@@ -1,38 +1,32 @@
 # Handoff: open issue details by clicking pivot table numbers
 
-Written 2026-12-30. **Not started.**
+Written 2026-12-30. **Implemented 2026-12-30** on `feature/pivot-drill-through`.
 
 ## Request
 
 "Allow navigating to the details when clicking on the numbers in the pivot table."
 
-## What exists today
+## Decisions
 
-- `src/features/gadgets/pivot/PivotGrid.tsx`: each value cell has `onDoubleClick`, which calls `onDrillThrough({ title, rows })`. Empty cells do nothing. A single click does nothing, there is no pointer cursor or link styling, and cells cannot be reached by keyboard. The only hint is a line of text in the settings drawer (`PivotTable.tsx`).
-- Each value cell already carries its issues (`GridCell.issues` in `src/lib/pivotLayout.ts`), including subtotal and grand total cells. No engine change should be needed.
-- `src/features/report/DrillThroughModal.tsx` (shared by all gadgets; `ReportPage` holds its state) lists key, summary, status, assignee and priority, with CSV export. Issue keys are plain text, with no link to JIRA.
-- Routes (`src/app/router.tsx`): `/connections`, `/reports`, `/reports/:id`. There is no details page.
+- "Details" is the existing `DrillThroughModal`, opened by a single click. No new page or route.
+- A pivot drill-through adds the pivot's row, column and value fields as extra columns (screen and CSV).
+- Issue keys link to JIRA for **all** gadgets. Extra columns are pivot-only.
 
-## Open questions (ask the user before building)
+## What was built
 
-1. What should "details" be?
-   - a) Single click opens the existing modal, and issue keys link to JIRA (smallest change; suggested).
-   - b) A separate details page or tab in BoardBI (new route; `ReportTabsHost` keeps tabs mounted, and the clicked issue set has to be passed or rebuilt).
-   - c) Jump straight to the issue list in JIRA.
-2. Should the details show the pivot's own row, column and value fields as extra columns?
-3. Should charts and KPI tiles behave the same way? Changes to the modal affect them all.
+- `pivot/PivotGrid.tsx`: every value cell with issues (including subtotals and grand totals) is a button. Empty cells are inert.
+- `PivotTable.tsx`, `gadgets/types.ts`: `DrillThrough.extraFields`.
+- `DrillThroughModal.tsx`, `ReportPage.tsx`: keys link to `<baseUrl>/browse/<KEY>` in a new tab; plain text if the connection was deleted. The modal ignores the second click of a double-click.
+- `styles.css`: `.pivot-value`, plus a fix for rotated resize handles that blocked clicks (see `CLAUDE.md`, Gotchas).
 
-## Notes for implementation
+## Verification
 
-- A JIRA issue link is `<baseUrl>/browse/<KEY>`. `baseUrl` is on `JiraConnection` (`src/features/connections/useConnections.ts`), matched by `report.connectionId`. It can be `null` for a disconnected report: show plain text then.
-- A whole set can be opened with `<baseUrl>/issues/?jql=key in (A-1,A-2)`, but large sets will exceed URL length limits.
-- Percentages, ranks and differences still refer to the issues in that cell, not to the comparison base.
-- Label / value cells are told apart already: only `line.values` cells should become clickable; row toggles and sort headers must keep working.
+- `npm test` (18 tests) and `npx vite build` pass. `npx tsc -b` reports only the older errors listed in `CLAUDE.md`.
+- Browser check: Vite alone on a spare port, Playwright (`playwright-core`, Edge channel) with `/api/*` mocked. Covered value, subtotal, grand total and empty cells, popup contents against cell numbers, row and column collapse, header sorting, links, CSV, keyboard, double-click, resizing, KPI and bar popups, and a deleted connection. The script was temporary and is not in the repo.
+- Not verified: real JIRA data, slicers/overrides on a pivot, pie and line chart popups (same shared modal).
 
-## Current state of the pivot work
+## Open follow-ups (all predate this change)
 
-- Built and documented in `CLAUDE.md` ("Pivot gadget"). Committed on branch `feature/pivot-table-gadget`.
-- Checks that passed: `npm test` (18 tests), `npx vite build`, `npm --prefix server run build`. `npx tsc -b` reports only the older errors listed in `CLAUDE.md`.
-- Browser check used: Vite alone on a spare port, Playwright (`playwright-core`, Edge channel) with `/api/*` mocked, so no database or JIRA access was needed. The script was temporary and is not in the repo.
-- `npm audit` flags `exceljs` (high, via `unzipper`/`uuid`) and `vitest` (critical, dev only; fix needs a major upgrade).
-- Original plan: `C:\Users\onkulkarni\.claude\plans\is-it-possible-to-parallel-tome.md` (outside the repo).
+- Deleted connection: fields are not loaded, so pivot and popup headers show raw ids (`customfield_*`), and the popup lacks Summary, Status, Assignee and Priority unless the pivot uses them.
+- The popup's key column header reads `key`, not "Issue key".
+- The popup does not take focus when opened and Escape does not close it.

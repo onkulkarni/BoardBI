@@ -43,6 +43,8 @@ function Render({ rows, config, fields, onDrillThrough, onConfigChange }: Gadget
     });
   };
 
+  const extraFields = [...cfg.rows, ...cfg.columns, ...cfg.values].flatMap((f) => f.fieldId ?? []);
+
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       {cfg.title && <div style={{ padding: "6px 8px", fontWeight: 600 }}>{cfg.title}</div>}
@@ -51,7 +53,7 @@ function Render({ rows, config, fields, onDrillThrough, onConfigChange }: Gadget
           grid={grid}
           onToggle={onConfigChange && onToggle}
           onSort={onConfigChange && onSort}
-          onDrillThrough={onDrillThrough}
+          onDrillThrough={onDrillThrough && ((d) => onDrillThrough({ ...d, extraFields }))}
         />
       </div>
     </div>
@@ -105,7 +107,7 @@ function Config({ config, onChange, fields, rows }: GadgetConfigProps) {
         update({ grandTotals: { ...cfg.grandTotals, columns: v } }),
       )}
       <div className="muted" style={{ fontSize: 12 }}>
-        Double-click a value in the table to see the issues behind it.
+        Click a value in the table to see the issues behind it.
       </div>
     </div>
   );

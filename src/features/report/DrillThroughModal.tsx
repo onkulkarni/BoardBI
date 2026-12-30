@@ -8,14 +8,17 @@ const DEFAULT_COLS = ["key", "summary", "status", "assignee", "priority"];
 type Props = {
   drill: DrillThrough;
   fields: FieldDef[];
+  // Null when the report has no connection; keys then render as plain text.
+  jiraBaseUrl: string | null;
   onClose: () => void;
 };
 
-export function DrillThroughModal({ drill, fields, onClose }: Props) {
+export function DrillThroughModal({ drill, fields, jiraBaseUrl, onClose }: Props) {
   const cols = useMemo(() => {
     const known = new Set(fieldsForPicker(fields).map((f) => f.id));
-    return DEFAULT_COLS.filter((c) => known.has(c) || c === "key");
-  }, [fields]);
+    const defaults = DEFAULT_COLS.filter((c) => known.has(c) || c === "key");
+    return [...new Set([...defaults, ...(drill.extraFields ?? [])])];
+  }, [fields, drill]);
 
   const onExport = () => {
     const headers = cols.map((id) => fields.find((f) => f.id === id)?.name ?? id);
@@ -26,6 +29,14 @@ export function DrillThroughModal({ drill, fields, onClose }: Props) {
   return (
     <div
       onClick={onClose}
+      // The second click of a double-click on the opening number lands here,
+      // and must not close the popup or follow whatever is under the pointer.
+      onClickCapture={(e) => {
+        if (e.detail > 1) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       style={{
         position: "fixed",
         inset: 0,
@@ -106,7 +117,13 @@ export function DrillThroughModal({ drill, fields, onClose }: Props) {
                           maxWidth: 320,
                         }}
                       >
-                        {displayValue(r, id)}
+                        {id === "key" && jiraBaseUrl ? (
+                          <a href={`${jiraBaseUrl}/browse/${r.key}`} target="_blank" rel="noopener noreferrer">
+                            {r.key}
+                          </a>
+                        ) : (
+                          displayValue(r, id)
+                        )}
                       </td>
                     ))}
                   </tr>

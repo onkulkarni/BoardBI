@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useConnections } from "../connections/useConnections";
 import { useFields } from "../connections/useFields";
 import { useLatestData, useRefreshData, useReport, useUpdateReport } from "../reports/useReports";
 import type { GadgetDef, LayoutItem, Report } from "../reports/types";
@@ -18,6 +19,7 @@ export function ReportPage({ id }: { id: string }) {
   const refresh = useRefreshData(id);
   const { data: latest } = useLatestData(id);
   const { data: fieldsResp } = useFields(report?.connectionId ?? undefined);
+  const { data: connections } = useConnections();
   const slicers = useReportSlicers(id);
   const setSlicers = useSlicerStore((s) => s.set);
   const updateTabName = useTabsStore((s) => s.updateTabName);
@@ -57,6 +59,7 @@ export function ReportPage({ id }: { id: string }) {
 
   const fields = fieldsResp?.fields ?? [];
   const allRows = latest?.rows ?? [];
+  const jiraBaseUrl = connections?.find((c) => c.id === report.connectionId)?.baseUrl ?? null;
 
   const onSave = async () => {
     await update.mutateAsync({
@@ -165,7 +168,14 @@ export function ReportPage({ id }: { id: string }) {
       {!latest && (
         <EmptyState report={report} onRefresh={() => refresh.mutate()} pending={refresh.isPending} />
       )}
-      {drill && <DrillThroughModal drill={drill} fields={fields} onClose={() => setDrill(null)} />}
+      {drill && (
+        <DrillThroughModal
+          drill={drill}
+          fields={fields}
+          jiraBaseUrl={jiraBaseUrl}
+          onClose={() => setDrill(null)}
+        />
+      )}
     </div>
   );
 }

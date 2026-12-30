@@ -120,20 +120,34 @@ export function PivotGrid({ grid, onToggle, onSort, onDrillThrough }: Props) {
                     {label(cell)}
                   </td>
                 ))}
-                {line.values.slice(0, MAX_COLUMNS).map((cell, c) => (
-                  <td
-                    key={c}
-                    title={cell.title}
-                    onDoubleClick={
-                      onDrillThrough && cell.issues?.length
-                        ? () => onDrillThrough({ title: cell.title ?? "", rows: cell.issues! })
-                        : undefined
-                    }
-                    style={{ ...base, textAlign: "right", fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {cell.text}
-                  </td>
-                ))}
+                {line.values.slice(0, MAX_COLUMNS).map((cell, c) => {
+                  const drillable = !!onDrillThrough && !!cell.issues?.length;
+                  return (
+                    <td
+                      key={c}
+                      title={cell.title}
+                      style={{
+                        ...base,
+                        ...(drillable && { padding: 0 }),
+                        textAlign: "right",
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {drillable ? (
+                        <button
+                          type="button"
+                          className="pivot-value no-drag"
+                          aria-label={`${cell.text} ${cell.title}, show issues`}
+                          onClick={() => onDrillThrough({ title: cell.title ?? "", rows: cell.issues! })}
+                        >
+                          {cell.text || "\u00a0"}
+                        </button>
+                      ) : (
+                        cell.text
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}
